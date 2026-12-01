@@ -80,7 +80,10 @@ def predict(input_path, weights_path, cuda_graph=False):
         graph, (amplitude, focal_phase) = _get_graph(key, model, static_inputs)
         graph.replay()
 
-    slm_phase = to_mask(amplitude[0], focal_phase[0]).remainder(2 * torch.pi)
+    # Conjugate the predicted focal phase before the inverse transform: the network
+    # was trained against the opposite FFT convention, so the raw output carries
+    # -trap_phase (per-trap, not a global offset). See verify_phase.py.
+    slm_phase = to_mask(amplitude[0], -focal_phase[0]).remainder(2 * torch.pi)
     return slm_phase.cpu().numpy()
 
 
