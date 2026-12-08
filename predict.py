@@ -58,8 +58,12 @@ def predict(input_path, weights_path, cuda_graph=False):
     with np.load(input_path, allow_pickle=False) as source:
         q = source["q_xy"].astype(np.float32)
         phase = source["trap_phase"].astype(np.float32)
-    if q.shape != (21, 96, 2) or phase.shape != (21, 96):
-        raise ValueError("Expected q_xy [21, 96, 2] and trap_phase [21, 96]")
+    # Frame count and trap count come from the input; only the FFT grid is fixed
+    # (the shipped weights were trained on a 256x256 grid).
+    if q.ndim != 3 or q.shape[2] != 2:
+        raise ValueError(f"Expected q_xy [T, N, 2], got {q.shape}")
+    if phase.shape != q.shape[:2]:
+        raise ValueError(f"Expected trap_phase [T, N] matching q_xy, got {phase.shape} vs {q.shape}")
     if not np.isfinite(q).all() or not np.isfinite(phase).all():
         raise ValueError("Inputs must be finite")
     device = torch.device("cuda")
