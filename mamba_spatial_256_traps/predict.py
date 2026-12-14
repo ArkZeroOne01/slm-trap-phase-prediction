@@ -5,7 +5,7 @@ import numpy as np
 import torch
 
 from model import CNNFieldCausalTransformer
-from paper_ops import encode, to_mask
+from paper_ops import check_inputs, encode, to_mask
 
 ROOT = Path(__file__).resolve().parent
 
@@ -25,10 +25,11 @@ def predict(input_path, weights_path=ROOT / "weights.pt"):
     ).to(device).eval()
     model.load_state_dict(torch.load(weights_path, map_location="cpu", weights_only=True))
     q, phase = torch.from_numpy(q).to(device), torch.from_numpy(phase).to(device)
+    check_inputs(q, phase, 256)      # 一次性校验（两次同步），逐帧不再校验
     history = None
     masks = []
     for frame in range(21):
-        x = encode(q[frame:frame + 1], phase[frame:frame + 1], 256)
+        x = encode(q[frame:frame + 1], phase[frame:frame + 1], 256, validate=False)
         with torch.autocast("cuda", dtype=torch.bfloat16):
             (amp, focal_phase), history = model.step(x, history)
         masks.append(to_mask(amp, focal_phase)[0].remainder(2 * torch.pi))

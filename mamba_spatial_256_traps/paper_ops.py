@@ -41,10 +41,34 @@ def wrap(x):
     return torch.remainder(x+math.pi,2*math.pi)-math.pi
 
 
-def encode(q,phase,size):
-    """[B,N,2], [B,N] -> [B,2,H,W]; SM4.1 four-pixel rasterization."""
+def check_inputs(q,phase,size):
+    """One-shot validation for a whole sequence: 2 device syncs total.
+
+    Two syncs per *call* instead of two per *frame*; call this once before any
+    per-frame loop (and before CUDA-graph capture, which cannot contain a
+    host-side raise).
+    """
+    if q.ndim!=3 or q.shape[-1]!=2 or phase.shape!=q.shape[:2]:
+        raise ValueError('Expected q_xy [T,N,2] and trap_phase [T,N]')
+    ij=(q+size//2).floor().long()
+    if ((ij<0)|(ij>=size-1)).any():
+        raise ValueError('Trap outside input grid')
+    lin=ij[...,1]*size+ij[...,0]
+    s,_=torch.sort(lin,dim=1)
+    if (s[:,1:]==s[:,:-1]).any():
+        raise ValueError('Overlapping input phase pixels: ambiguous SM rasterization')
+
+
+def encode(q,phase,size,validate=True):
+    """[B,N,2], [B,N] -> [B,2,H,W]; SM4.1 four-pixel rasterization.
+
+    `validate=False` skips the two host-side checks so the call is
+    CUDA-graph capturable and costs ~2 syncs less per frame; run
+    `check_inputs` once per sequence instead.
+    """
     b,n,_=q.shape;xy=q+size//2;ij=xy.floor().long();frac=xy-ij
-    if ((ij<0)|(ij>=size-1)).any():raise ValueError('Trap outside input grid')
+    if validate:
+        if ((ij<0)|(ij>=size-1)).any():raise ValueError('Trap outside input grid')
     amp=torch.zeros(b,size*size,device=q.device);ph=torch.zeros_like(amp)
     # Non-overlapping four-pixel supports are required because the publication
     # does not specify a collision rule for assigning different trap phases.
@@ -55,7 +79,8 @@ def encode(q,phase,size):
         amp.scatter_add_(1,index,weight)
         ph.scatter_(1,index,phase)
         occupancy.scatter_add_(1,index,torch.ones_like(phase))
-    if occupancy.max()>1:raise ValueError('Overlapping input phase pixels: ambiguous SM rasterization')
+    if validate:
+        if occupancy.max()>1:raise ValueError('Overlapping input phase pixels: ambiguous SM rasterization')
     return torch.stack((amp,ph),1).reshape(b,2,size,size)
 
 
