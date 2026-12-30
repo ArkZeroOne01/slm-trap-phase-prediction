@@ -1,5 +1,18 @@
 # SLM 光阱相位预测
 
+## 1024×512 矩形阵列推理测速
+
+RTX 5090 实测，使用训练后的 Mamba 最佳权重，输入为 2400 个光阱的 21 帧轨迹。两侧均开启 BN 融合和 CUDA Graph。
+
+| 计时口径 | cuDNN | fastconv |
+|---|---:|---:|
+| CNN 前端单帧 | 1.255 ms | 0.299 ms |
+| GPU 上 21 帧推理（含相位掩模生成） | 41.84 ms | 22.90 ms |
+| 21 帧总耗时（含 CPU↔GPU 双向传输） | 45.61 ms | 25.26 ms |
+| 含传输总耗时 ÷ 21 | 2.172 ms/帧 | 1.203 ms/帧 |
+
+[三个尺寸的完整测速表、计时口径和原始日志](benchmarks/fastconv_5090/README.md)
+
 在支持 BF16 的 NVIDIA CUDA 环境中运行。需要 Python、NumPy、PyTorch 和与当前 PyTorch/CUDA 环境兼容的 `mamba-ssm` 扩展。
 
 ## 调用权重
