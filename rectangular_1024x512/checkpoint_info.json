@@ -1,0 +1,10 @@
+{
+  "mamba": {
+    "best_epoch": 36,
+    "validation_loss": 5.0617834568023685
+  },
+  "cnn": {
+    "best_epoch": 42,
+    "validation_loss": 5.110242748260498
+  }
+}
